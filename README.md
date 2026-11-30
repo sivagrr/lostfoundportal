@@ -46,10 +46,11 @@ Keep both servers running.
 | GET | `/api/items/{id}/matches/` | Suggest Lost items for a Found item |
 
 Use `?category=lost` or `?category=found` to filter. Use `?search=word` to search title and location.
+Use `?item_type=bags` (or `books`, `tools`, `pencil`, `pen`, `clothes`, `keys`, `watches`, `others`) to filter by item hashtag. Choose one hashtag when creating a report. Earlier reports assigned `other` are moved to `others` by the migration.
 
 ## Matching
 
-For a Found report, the app suggests open Lost reports when they share a title word of at least three characters or have the same location. These are possible matches, not confirmed matches.
+For a Found report, the app suggests open Lost reports when they share a title word of at least three characters, have the same location, or share the same item hashtag (except `others`). These are possible matches, not confirmed matches.
 
 ## Database
 

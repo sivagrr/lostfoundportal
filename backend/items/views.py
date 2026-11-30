@@ -18,9 +18,13 @@ class LostFoundItemViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         queryset = super().get_queryset()
         category = self.request.query_params.get("category")
+        item_type = self.request.query_params.get("item_type")
 
         if category in ["lost", "found"]:
             queryset = queryset.filter(category=category)
+
+        if item_type in LostFoundItem.ItemType.values:
+            queryset = queryset.filter(item_type=item_type)
 
         return queryset
 
@@ -54,8 +58,12 @@ class LostFoundItemViewSet(viewsets.ModelViewSet):
             }
             shared_words = found_words & lost_words
             same_location = found_location == lost_item.location.strip().lower()
+            same_type = (
+                found_item.item_type != LostFoundItem.ItemType.OTHERS
+                and found_item.item_type == lost_item.item_type
+            )
 
-            if shared_words or same_location:
+            if shared_words or same_location or same_type:
                 suggestions.append(lost_item)
 
         serializer = self.get_serializer(suggestions, many=True)

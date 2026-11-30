@@ -9,6 +9,7 @@ class LostFoundItemSerializer(serializers.ModelSerializer):
             "title",
             "description",
             "category",
+            "item_type",
             "location",
             "contact_email",
             "is_resolved",
