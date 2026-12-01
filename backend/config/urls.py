@@ -19,10 +19,12 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from items.views import LostFoundItemViewSet
+from items.blog_views import BlogLostFoundItemViewSet
 
 
 router = DefaultRouter()
-router.register("items", LostFoundItemViewSet)
+router.register("items", BlogLostFoundItemViewSet, basename="items")
+router.register("local-items", LostFoundItemViewSet, basename="local-items")
 
 urlpatterns = [
     path("admin/", admin.site.urls),

@@ -1,10 +1,10 @@
 # Mini Lost & Found Portal
 
-A Django REST API and Next.js frontend for reporting, browsing, searching, and resolving lost or found items.
+A Django REST API and Next.js frontend for reporting, browsing, searching, and resolving lost or found items. The portal uses the Blog API Service custom model; older SQLite reports remain accessible through a separate local API.
 
 ## Tech stack
 
-- Django, Django REST Framework, SQLite
+- Django, Django REST Framework, Blog API Service, SQLite for older local reports
 - Next.js, React, TypeScript
 
 ## Run the backend
@@ -33,6 +33,19 @@ npm run dev
 App: http://localhost:3000/
 
 Keep both servers running.
+
+## Use Blog API Service
+
+The `LostFoundItem` custom model in the `lost-found-item` project needs these fields: `title`, `description`, `category`, `item_type`, `location`, `contact_email`, and `is_resolved`. The custom model API is at `https://api.blogapiservice.com/api/v1/custom/lost-found-item/lostfounditem/`.
+
+In Blog API Service, set this model's **Create** and **Update** access to Public if visitors should be able to report and resolve items without signing in. Keep the project API key private. In the backend terminal, set it for that session before starting Django:
+
+```powershell
+$env:BLOG_API_KEY = "paste-your-project-api-key-here"
+python manage.py runserver
+```
+
+With `BLOG_API_KEY` set, Django forwards `/api/items/` requests to Blog API Service and keeps the key out of the frontend. You can instead save the key in `backend/.blog-api-key` (this file is ignored by Git). Without either source, `/api/items/` returns an error instead of silently writing to SQLite. The existing SQLite reports are available at `/api/local-items/`; they are not automatically transferred to Blog API Service. The custom model list API is paginated; the portal reads up to 5,000 reports.
 
 ## API
 

@@ -22,7 +22,7 @@ class ItemHashtagTests(TestCase):
         tool = self.make_item("Blue case", "lost", "tools")
         self.make_item("Blue case", "found", "books")
 
-        response = self.client.get("/api/items/?item_type=tools")
+        response = self.client.get("/api/local-items/?item_type=tools")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual([item["id"] for item in response.data], [tool.id])
@@ -31,7 +31,7 @@ class ItemHashtagTests(TestCase):
         lost = self.make_item("Green satchel", "lost", "bags", "Gym")
         found = self.make_item("Black rucksack", "found", "bags", "Office")
 
-        response = self.client.get(f"/api/items/{found.id}/matches/")
+        response = self.client.get(f"/api/local-items/{found.id}/matches/")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual([item["id"] for item in response.data], [lost.id])
@@ -40,7 +40,7 @@ class ItemHashtagTests(TestCase):
         self.make_item("Green satchel", "lost", "others", "Gym")
         found = self.make_item("Black rucksack", "found", "others", "Office")
 
-        response = self.client.get(f"/api/items/{found.id}/matches/")
+        response = self.client.get(f"/api/local-items/{found.id}/matches/")
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data, [])
