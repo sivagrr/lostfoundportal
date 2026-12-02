@@ -1,4 +1,4 @@
-export const API_BASE = "http://127.0.0.1:8000/api/items/";
+export const API_BASE = "http://localhost:8000/api/items/";
 
 export type ItemType =
   | "bags"
@@ -21,6 +21,7 @@ export type Item = {
   contact_email: string;
   is_resolved: boolean;
   created_at: string;
+  image_url: string | null;
 };
 
 export const ITEM_TAGS: { value: ItemType; label: string; icon: string; color: string }[] = [

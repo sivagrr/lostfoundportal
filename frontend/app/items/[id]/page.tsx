@@ -2,8 +2,10 @@
 
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useParams } from "next/navigation";
 import { API_BASE, formatDate, type Item } from "../../lib/items";
+import { authenticatedWrite } from "../../lib/auth";
 
 export default function ItemDetails() {
   return (
@@ -66,11 +68,8 @@ function ItemDetailsContent() {
     setResolving(true);
     setError("");
     try {
-      const response = await fetch(`${API_BASE}${id}/`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ is_resolved: true }),
-      });
+      const response = await authenticatedWrite(`${API_BASE}${id}/`, "PATCH", { is_resolved: true });
+      if (response.status === 403) throw new Error("Please log in to update reports.");
       if (!response.ok) throw new Error("Could not update the report.");
       setRefresh((value) => value + 1);
     } catch (reason) {
@@ -99,6 +98,7 @@ function ItemDetailsContent() {
             <article className="mt-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-9">
               <div className="flex flex-wrap gap-2 text-xs font-bold"><span className={item.category === "lost" ? "rounded-full bg-amber-100 px-3 py-1 text-amber-900" : "rounded-full bg-sky-100 px-3 py-1 text-sky-900"}>{item.category === "lost" ? "LOST" : "FOUND"}</span><span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">#{item.item_type}</span><span className={item.is_resolved ? "rounded-full bg-slate-100 px-3 py-1 text-slate-600" : "rounded-full bg-emerald-100 px-3 py-1 text-emerald-800"}>{item.is_resolved ? "Resolved" : "Open"}</span></div>
               <h1 className="mt-5 text-3xl font-bold tracking-tight sm:text-4xl">{item.title}</h1>
+              {item.image_url && <Image unoptimized src={item.image_url} alt={`Photo of ${item.title}`} width={960} height={640} className="mt-6 max-h-[32rem] w-full rounded-2xl object-contain bg-slate-50" />}
               <p className="mt-3 text-sm text-slate-500">Reported {formatDate(item.created_at)}</p>
               <div className="mt-8 grid gap-6 border-t border-slate-100 pt-7 sm:grid-cols-2"><div><h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">Location</h2><p className="mt-2 text-lg font-semibold">{item.location}</p></div><div><h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">Contact</h2><a href={`mailto:${item.contact_email}`} className="mt-2 inline-block break-all font-semibold text-emerald-800 hover:underline">{item.contact_email}</a></div></div>
               <div className="mt-8 border-t border-slate-100 pt-7"><h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">Description</h2><p className="mt-3 whitespace-pre-wrap leading-7 text-slate-700">{item.description}</p></div>

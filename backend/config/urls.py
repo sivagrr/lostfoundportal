@@ -15,11 +15,14 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
+from django.conf import settings
+from django.conf.urls.static import static
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from items.views import LostFoundItemViewSet
 from items.blog_views import BlogLostFoundItemViewSet
+from items import auth_views
 
 
 router = DefaultRouter()
@@ -28,5 +31,13 @@ router.register("local-items", LostFoundItemViewSet, basename="local-items")
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("api/auth/csrf/", auth_views.csrf_token),
+    path("api/auth/signup/", auth_views.signup),
+    path("api/auth/login/", auth_views.sign_in),
+    path("api/auth/logout/", auth_views.sign_out),
+    path("api/auth/me/", auth_views.me),
     path("api/", include(router.urls)),
 ]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

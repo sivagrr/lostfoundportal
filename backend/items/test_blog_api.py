@@ -1,13 +1,20 @@
 from unittest.mock import patch
+from io import BytesIO
+from tempfile import TemporaryDirectory
 
-from django.test import SimpleTestCase
+from django.test import TestCase, override_settings
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from PIL import Image
 from rest_framework.test import APIRequestFactory
+from rest_framework.test import force_authenticate
 
 from .blog_api import unwrap_item, unwrap_list
 from .blog_views import BlogLostFoundItemViewSet
+from .models import ReportPhoto
 
 
-class BlogApiAdapterTests(SimpleTestCase):
+class BlogApiAdapterTests(TestCase):
     @patch("items.blog_api.KEY_FILE")
     @patch.dict("os.environ", {"BLOG_API_KEY": ""})
     def test_missing_key_fails_instead_of_using_sqlite(self, key_file):
@@ -59,12 +66,62 @@ class BlogApiAdapterTests(SimpleTestCase):
             "contact_email": "example@example.com",
         }
         request = APIRequestFactory().post("/api/items/", report, format="json")
+        user = get_user_model()(username="member")
+        force_authenticate(request, user=user)
         response = BlogLostFoundItemViewSet.as_view({"post": "create"})(request)
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["id"], 10)
         args, kwargs = remote_request.call_args
         self.assertEqual(args, ("POST",))
         self.assertEqual(kwargs["data"]["data"]["title"], "Blue book")
+
+    @patch("items.blog_views.request_blog_api")
+    def test_anonymous_cannot_create_report(self, remote_request):
+        request = APIRequestFactory().post("/api/items/", {}, format="json")
+        response = BlogLostFoundItemViewSet.as_view({"post": "create"})(request)
+        self.assertIn(response.status_code, (401, 403))
+        remote_request.assert_not_called()
+
+    @patch("items.blog_views.request_blog_api")
+    def test_one_photo_is_saved_and_returned_with_report(self, remote_request):
+        remote_request.return_value = {"data": {"id": 42, "slug": "blue-book", "title": "Blue book"}}
+        output = BytesIO()
+        Image.new("RGB", (12, 12), "blue").save(output, format="PNG")
+        report = {
+            "title": "Blue book", "description": "School book", "category": "lost",
+            "item_type": "books", "location": "Library", "contact_email": "person@example.com",
+            "image": SimpleUploadedFile("book.png", output.getvalue(), content_type="image/png"),
+        }
+        request = APIRequestFactory().post("/api/items/", report, format="multipart")
+        force_authenticate(request, user=get_user_model()(username="member"))
+        with TemporaryDirectory() as directory, override_settings(MEDIA_ROOT=directory):
+            response = BlogLostFoundItemViewSet.as_view({"post": "create"})(request)
+            self.assertEqual(response.status_code, 201)
+            self.assertIn("/media/report-photos/", response.data["image_url"])
+            self.assertTrue(ReportPhoto.objects.get(remote_item_id=42).image.storage.exists(
+                ReportPhoto.objects.get(remote_item_id=42).image.name
+            ))
+            self.assertNotIn("image", remote_request.call_args.kwargs["data"]["data"])
+
+    @patch("items.blog_views.request_blog_api")
+    def test_invalid_photo_does_not_create_remote_report(self, remote_request):
+        report = {
+            "title": "Blue book", "description": "School book", "category": "lost",
+            "item_type": "books", "location": "Library", "contact_email": "person@example.com",
+            "image": SimpleUploadedFile("book.png", b"not an image", content_type="image/png"),
+        }
+        request = APIRequestFactory().post("/api/items/", report, format="multipart")
+        force_authenticate(request, user=get_user_model()(username="member"))
+        response = BlogLostFoundItemViewSet.as_view({"post": "create"})(request)
+        self.assertEqual(response.status_code, 400)
+        remote_request.assert_not_called()
+
+    @patch("items.blog_views.request_blog_api")
+    def test_anonymous_cannot_change_report(self, remote_request):
+        request = APIRequestFactory().patch("/api/items/42/", {"is_resolved": True}, format="json")
+        response = BlogLostFoundItemViewSet.as_view({"patch": "partial_update"})(request, pk="42")
+        self.assertIn(response.status_code, (401, 403))
+        remote_request.assert_not_called()
 
     @patch("items.blog_views.request_blog_api")
     def test_detail_uses_slug_from_list(self, remote_request):

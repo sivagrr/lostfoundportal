@@ -2,13 +2,17 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { API_BASE, ITEM_TAGS, formatDate, type Item, type ItemType } from "./lib/items";
+import { authenticatedWrite, currentUser, type PortalUser } from "./lib/auth";
 
 type ReportFilter = "all" | "lost" | "found";
 type StatusFilter = "all" | "open" | "resolved";
 
 export default function Home() {
   const [items, setItems] = useState<Item[]>([]);
+  const [account, setAccount] = useState<PortalUser | null>(null);
+  const [accountLoading, setAccountLoading] = useState(true);
   const [recentLost, setRecentLost] = useState<Item[]>([]);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -24,11 +28,24 @@ export default function Home() {
   const [formError, setFormError] = useState("");
   const [actionError, setActionError] = useState("");
   const [createdItem, setCreatedItem] = useState<Item | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [resolvingId, setResolvingId] = useState<number | null>(null);
   const [matchingId, setMatchingId] = useState<number | null>(null);
   const [matches, setMatches] = useState<Record<number, Item[]>>({});
   const [matchErrors, setMatchErrors] = useState<Record<number, string>>({});
+
+  useEffect(() => {
+    return () => { if (photoPreview) URL.revokeObjectURL(photoPreview); };
+  }, [photoPreview]);
+
+  useEffect(() => {
+    let active = true;
+    currentUser().then((user) => { if (active) setAccount(user); })
+      .catch(() => { if (active) setAccount(null); })
+      .finally(() => { if (active) setAccountLoading(false); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
@@ -93,19 +110,17 @@ export default function Home() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const data = Object.fromEntries(new FormData(form));
+    const data = new FormData(form);
     setIsSubmitting(true);
     setFormError("");
     setCreatedItem(null);
     try {
-      const response = await fetch(API_BASE, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
+      const response = await authenticatedWrite(API_BASE, "POST", data);
+      if (response.status === 403) throw new Error("Please log in to submit a report.");
       if (!response.ok) throw new Error("Could not save the report. Check the fields and try again.");
       const savedItem: Item = await response.json();
       form.reset();
+      setPhotoPreview(null);
       setFormCategory("lost");
       setCreatedItem(savedItem);
       setRefresh((value) => value + 1);
@@ -122,11 +137,8 @@ export default function Home() {
     setActionError("");
     setResolvingId(id);
     try {
-      const response = await fetch(`${API_BASE}${id}/`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ is_resolved: true }),
-      });
+      const response = await authenticatedWrite(`${API_BASE}${id}/`, "PATCH", { is_resolved: true });
+      if (response.status === 403) throw new Error("Please log in to update reports.");
       if (!response.ok) throw new Error("Could not update the report. Please try again.");
       setRefresh((value) => value + 1);
       setMatches({});
@@ -166,6 +178,8 @@ export default function Home() {
           <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-4 text-sm font-semibold sm:gap-7">
             <a href="#explore" className="text-slate-600 hover:text-emerald-800">Explore</a>
             <a href="#browse-items" className="text-slate-600 hover:text-emerald-800">Browse</a>
+            <Link href="/blog" className="text-slate-600 hover:text-emerald-800">Blog</Link>
+            <Link href="/account" className="text-slate-600 hover:text-emerald-800">Account</Link>
             <a href="#report-form" className="rounded-full bg-emerald-800 px-5 py-2.5 text-white hover:bg-emerald-900">Report an item</a>
           </nav>
         </div>
@@ -215,7 +229,7 @@ export default function Home() {
             {loadingRecent ? <p role="status" className="rounded-2xl border border-slate-200 bg-white p-6 text-slate-600">Loading recent reports...</p> : recentError ? <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-800">{recentError}</p> : recentLost.length === 0 ? <p className="rounded-2xl border border-slate-200 bg-white p-6 text-slate-600">No lost items have been reported yet.</p> : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {recentLost.map((item) => (
-                  <Link key={item.id} href={`/items/${item.id}`} className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-emerald-300 hover:shadow-md"><div className="mb-5 flex items-center justify-between"><span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">LOST</span><span className="text-xs text-slate-500">{formatDate(item.created_at)}</span></div><h3 className="line-clamp-2 text-lg font-bold group-hover:text-emerald-800">{item.title}</h3><p className="mt-2 text-sm text-slate-600">{item.location}</p><div className="mt-5 flex items-center justify-between text-xs"><span className="font-semibold text-emerald-800">#{item.item_type}</span><span className={item.is_resolved ? "text-slate-500" : "text-emerald-700"}>{item.is_resolved ? "Resolved" : "Open"}</span></div></Link>
+                  <Link key={item.id} href={`/items/${item.id}`} className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:border-emerald-300 hover:shadow-md">{item.image_url && <Image unoptimized src={item.image_url} alt={`Photo of ${item.title}`} width={480} height={240} className="mb-4 h-36 w-full rounded-xl object-cover" />}<div className="mb-5 flex items-center justify-between"><span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">LOST</span><span className="text-xs text-slate-500">{formatDate(item.created_at)}</span></div><h3 className="line-clamp-2 text-lg font-bold group-hover:text-emerald-800">{item.title}</h3><p className="mt-2 text-sm text-slate-600">{item.location}</p><div className="mt-5 flex items-center justify-between text-xs"><span className="font-semibold text-emerald-800">#{item.item_type}</span><span className={item.is_resolved ? "text-slate-500" : "text-emerald-700"}>{item.is_resolved ? "Resolved" : "Open"}</span></div></Link>
                 ))}
               </div>
             )}
@@ -223,18 +237,19 @@ export default function Home() {
 
           <section id="report-form" className="scroll-mt-8 pb-14">
             <div className="mb-5"><p className="text-sm font-bold uppercase tracking-widest text-emerald-700">Help your community</p><h2 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Report an item</h2><p className="mt-2 text-slate-600">A few clear details make it easier for someone to recognize an item.</p></div>
-            <form onSubmit={handleSubmit} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
+            {accountLoading ? <p className="rounded-3xl border border-slate-200 bg-white p-8 text-slate-600">Checking your account...</p> : !account ? <div className="rounded-3xl border border-slate-200 bg-white p-8 text-slate-700"><p className="font-semibold">Log in or create an account to report an item.</p><div className="mt-4 flex gap-4"><Link href="/login" className="rounded-xl bg-emerald-800 px-5 py-3 font-semibold text-white hover:bg-emerald-900">Log in</Link><Link href="/signup" className="rounded-xl border border-slate-300 px-5 py-3 font-semibold hover:bg-slate-50">Sign up</Link></div></div> : <form onSubmit={handleSubmit} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8">
               <div className="grid gap-5 md:grid-cols-2">
                 <div><label htmlFor="report-category" className="mb-2 block text-sm font-bold">What happened?</label><select id="report-category" name="category" value={formCategory} onChange={(event) => setFormCategory(event.target.value as "lost" | "found")} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3"><option value="lost">I lost an item</option><option value="found">I found an item</option></select></div>
                 <div><label htmlFor="report-type" className="mb-2 block text-sm font-bold">Item hashtag</label><select id="report-type" name="item_type" required defaultValue="" className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3"><option value="" disabled>Choose a category</option>{ITEM_TAGS.map((tag) => <option key={tag.value} value={tag.value}>#{tag.value}</option>)}</select></div>
                 <div><label htmlFor="report-title" className="mb-2 block text-sm font-bold">Item name</label><input id="report-title" name="title" required maxLength={200} placeholder="e.g. Blue pencil case" className="w-full rounded-xl border border-slate-300 px-4 py-3" /></div>
                 <div><label htmlFor="report-location" className="mb-2 block text-sm font-bold">Location</label><input id="report-location" name="location" required maxLength={200} placeholder="e.g. School library" className="w-full rounded-xl border border-slate-300 px-4 py-3" /></div>
                 <div className="md:col-span-2"><label htmlFor="report-description" className="mb-2 block text-sm font-bold">Description</label><textarea id="report-description" name="description" required rows={4} placeholder="Color, brand, identifying marks, and when you saw it" className="w-full rounded-xl border border-slate-300 px-4 py-3" /></div>
+                <div className="md:col-span-2"><label htmlFor="report-image" className="mb-2 block text-sm font-bold">Photo (optional)</label><input id="report-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { const file = event.target.files?.[0]; setFormError(""); if (file && file.size > 5 * 1024 * 1024) { event.target.value = ""; setPhotoPreview(null); setFormError("Choose an image smaller than 5 MB."); return; } setPhotoPreview(file ? URL.createObjectURL(file) : null); }} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3" /><p className="mt-2 text-xs text-slate-500">One JPEG, PNG, or WebP image, up to 5 MB.</p>{photoPreview && <Image unoptimized src={photoPreview} alt="Selected report photo preview" width={320} height={220} className="mt-3 max-h-56 w-auto rounded-xl object-contain" />}</div>
                 <div className="md:col-span-2"><label htmlFor="report-email" className="mb-2 block text-sm font-bold">Contact email</label><input id="report-email" name="contact_email" type="email" required placeholder="you@example.com" className="w-full rounded-xl border border-slate-300 px-4 py-3" /><p className="mt-2 text-xs text-slate-500">Your email is shown on the report so someone can contact you.</p></div>
               </div>
               {formError && <p role="alert" className="mt-5 rounded-xl bg-red-50 p-3 text-sm text-red-800">{formError}</p>}
               <div className="mt-6 flex flex-wrap items-center gap-4"><button type="submit" disabled={isSubmitting} className="rounded-xl bg-emerald-800 px-6 py-3 font-bold text-white hover:bg-emerald-900 disabled:cursor-wait disabled:opacity-60">{isSubmitting ? "Submitting..." : "Submit report"}</button><span className="text-sm text-slate-500">All fields are required</span></div>
-            </form>
+            </form>}
             {createdItem && <div role="status" className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-950"><strong>Report submitted.</strong> Your item is now listed. <Link href={`/items/${createdItem.id}`} className="font-bold underline">View your report →</Link></div>}
           </section>
 
@@ -253,6 +268,7 @@ export default function Home() {
               <div className="mt-5 grid gap-4 md:grid-cols-2">
                 {visibleItems.map((item) => (
                   <article key={item.id} className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                    {item.image_url && <Link href={`/items/${item.id}`} className="mb-4 block overflow-hidden rounded-xl"><Image unoptimized src={item.image_url} alt={`Photo of ${item.title}`} width={640} height={360} className="h-48 w-full object-cover" /></Link>}
                     <div className="flex flex-wrap items-center gap-2 text-xs font-bold"><span className={item.category === "lost" ? "rounded-full bg-amber-100 px-3 py-1 text-amber-900" : "rounded-full bg-sky-100 px-3 py-1 text-sky-900"}>{item.category === "lost" ? "LOST" : "FOUND"}</span><span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">#{item.item_type}</span><span className={item.is_resolved ? "rounded-full bg-slate-100 px-3 py-1 text-slate-600" : "rounded-full bg-emerald-100 px-3 py-1 text-emerald-800"}>{item.is_resolved ? "Resolved" : "Open"}</span></div>
                     <h3 className="mt-4 text-xl font-bold tracking-tight"><Link href={`/items/${item.id}`} className="hover:text-emerald-800 hover:underline">{item.title}</Link></h3>
                     <p className="mt-2 text-sm text-slate-500">{item.location} <span aria-hidden="true">·</span> {formatDate(item.created_at)}</p>

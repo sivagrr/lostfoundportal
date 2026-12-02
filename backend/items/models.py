@@ -1,4 +1,15 @@
 from django.db import models
+from uuid import uuid4
+from pathlib import Path
+
+
+def report_photo_path(instance, filename):
+    return f"report-photos/{uuid4().hex}{Path(filename).suffix.lower()}"
+
+
+class ReportPhoto(models.Model):
+    remote_item_id = models.PositiveBigIntegerField(unique=True)
+    image = models.ImageField(upload_to=report_photo_path)
 
 class LostFoundItem(models.Model):
     class Category(models.TextChoices):

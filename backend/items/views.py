@@ -4,12 +4,14 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.filters import SearchFilter
 from rest_framework.response import Response
+from rest_framework.permissions import IsAuthenticatedOrReadOnly
 
 from .models import LostFoundItem
 from .serializers import LostFoundItemSerializer
 
 
 class LostFoundItemViewSet(viewsets.ModelViewSet):
+    permission_classes = [IsAuthenticatedOrReadOnly]
     queryset = LostFoundItem.objects.all().order_by("-created_at")
     serializer_class = LostFoundItemSerializer
     filter_backends = [SearchFilter]
