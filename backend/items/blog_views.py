@@ -3,15 +3,13 @@
 import re
 from PIL import Image, UnidentifiedImageError
 from django.core.exceptions import ValidationError
-
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticatedOrReadOnly
-
+from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from .blog_api import BlogApiError, request_blog_api, unwrap_item, unwrap_list
 from .serializers import LostFoundItemSerializer
-from .models import ReportPhoto
+from .models import ReportOwnership, ReportPhoto
 
 
 def api_error(error):
@@ -26,9 +24,16 @@ class BlogLostFoundItemViewSet(viewsets.ViewSet):
         ids = [item["id"] for item in items if item.get("id") is not None]
         photos = ReportPhoto.objects.filter(remote_item_id__in=ids)
         urls = {photo.remote_item_id: request.build_absolute_uri(photo.image.url) for photo in photos}
+        owned_ids = set()
+        if request.user.is_authenticated:
+            owned_ids = set(ReportOwnership.objects.filter(remote_item_id__in=ids, owner=request.user).values_list("remote_item_id", flat=True))
         for item in items:
             item["image_url"] = urls.get(item.get("id"))
+            item["can_manage"] = bool(request.user.is_authenticated and (request.user.is_staff or item.get("id") in owned_ids))
         return items
+
+    def _can_manage(self, request, pk):
+        return request.user.is_staff or ReportOwnership.objects.filter(remote_item_id=pk, owner=request.user).exists()
 
     def _validate_photo(self, photo):
         if not photo:
@@ -83,6 +88,15 @@ class BlogLostFoundItemViewSet(viewsets.ViewSet):
             ]
         return Response(self._with_photos(request, items))
 
+    @action(detail=False, methods=["get"], url_path="my-reports", permission_classes=[IsAuthenticated])
+    def my_reports(self, request):
+        owned_ids = set(ReportOwnership.objects.filter(owner=request.user).values_list("remote_item_id", flat=True))
+        try:
+            items = [item for item in self._list_all() if item.get("id") in owned_ids]
+        except BlogApiError as error:
+            return api_error(error)
+        return Response(self._with_photos(request, items))
+
     def retrieve(self, request, pk=None):
         try:
             return Response(self._with_photos(request, [unwrap_item(request_blog_api(item_id=self._slug_for_id(pk)))])[0])
@@ -98,9 +112,10 @@ class BlogLostFoundItemViewSet(viewsets.ViewSet):
         serializer.is_valid(raise_exception=True)
         try:
             item = unwrap_item(request_blog_api("POST", data={"data": serializer.validated_data}))
+            if item.get("id") is None:
+                return Response({"detail": "Report was saved, but its ID was not returned."}, status=status.HTTP_502_BAD_GATEWAY)
+            ReportOwnership.objects.create(remote_item_id=item["id"], owner=request.user)
             if photo:
-                if item.get("id") is None:
-                    return Response({"detail": "Report was saved, but the image could not be linked."}, status=status.HTTP_502_BAD_GATEWAY)
                 ReportPhoto.objects.create(remote_item_id=item["id"], image=photo)
             self._with_photos(request, [item])
             return Response(item, status=status.HTTP_201_CREATED)
@@ -108,30 +123,54 @@ class BlogLostFoundItemViewSet(viewsets.ViewSet):
             return api_error(error)
 
     def partial_update(self, request, pk=None):
-        serializer = LostFoundItemSerializer(data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        try:
-            item = unwrap_item(request_blog_api("PATCH", item_id=self._slug_for_id(pk), data={"data": serializer.validated_data}))
-            return Response(item)
-        except BlogApiError as error:
-            return api_error(error)
+        return self._update_report(request, pk, partial=True)
 
     def update(self, request, pk=None):
-        serializer = LostFoundItemSerializer(data=request.data)
+        return self._update_report(request, pk, partial=False)
+
+    def _update_report(self, request, pk, partial):
+        if not self._can_manage(request, pk):
+            return Response({"detail": "You can only update your own reports."}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            photo = self._validate_photo(request.FILES.get("image"))
+        except ValidationError as error:
+            return Response({"image": error.messages}, status=status.HTTP_400_BAD_REQUEST)
+        remove_image = str(request.data.get("remove_image", "")).lower() == "true"
+        if photo and remove_image:
+            return Response({"image": ["Choose a new image or remove the current one."]}, status=status.HTTP_400_BAD_REQUEST)
+        fields = request.data.copy()
+        fields.pop("image", None)
+        fields.pop("remove_image", None)
+        serializer = LostFoundItemSerializer(data=fields, partial=partial)
         serializer.is_valid(raise_exception=True)
         try:
             item = unwrap_item(request_blog_api("PATCH", item_id=self._slug_for_id(pk), data={"data": serializer.validated_data}))
+            record = ReportPhoto.objects.filter(remote_item_id=pk).first()
+            if photo:
+                if record is None:
+                    ReportPhoto.objects.create(remote_item_id=pk, image=photo)
+                else:
+                    old_image = record.image.name
+                    record.image.save(photo.name, photo, save=True)
+                    record.image.storage.delete(old_image)
+            elif remove_image and record:
+                record.image.delete(save=False)
+                record.delete()
+            self._with_photos(request, [item])
             return Response(item)
         except BlogApiError as error:
             return api_error(error)
 
     def destroy(self, request, pk=None):
+        if not self._can_manage(request, pk):
+            return Response({"detail": "You can only delete your own reports."}, status=status.HTTP_403_FORBIDDEN)
         try:
             request_blog_api("DELETE", item_id=self._slug_for_id(pk))
             photo = ReportPhoto.objects.filter(remote_item_id=pk).first()
             if photo:
                 photo.image.delete(save=False)
                 photo.delete()
+            ReportOwnership.objects.filter(remote_item_id=pk).delete()
             return Response(status=status.HTTP_204_NO_CONTENT)
         except BlogApiError as error:
             return api_error(error)

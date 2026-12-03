@@ -22,6 +22,7 @@ export type Item = {
   is_resolved: boolean;
   created_at: string;
   image_url: string | null;
+  can_manage: boolean;
 };
 
 export const ITEM_TAGS: { value: ItemType; label: string; icon: string; color: string }[] = [

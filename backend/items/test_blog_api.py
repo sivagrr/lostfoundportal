@@ -11,7 +11,7 @@ from rest_framework.test import force_authenticate
 
 from .blog_api import unwrap_item, unwrap_list
 from .blog_views import BlogLostFoundItemViewSet
-from .models import ReportPhoto
+from .models import ReportOwnership, ReportPhoto
 
 
 class BlogApiAdapterTests(TestCase):
@@ -66,11 +66,12 @@ class BlogApiAdapterTests(TestCase):
             "contact_email": "example@example.com",
         }
         request = APIRequestFactory().post("/api/items/", report, format="json")
-        user = get_user_model()(username="member")
+        user = get_user_model().objects.create_user(username="member")
         force_authenticate(request, user=user)
         response = BlogLostFoundItemViewSet.as_view({"post": "create"})(request)
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["id"], 10)
+        self.assertEqual(ReportOwnership.objects.get(remote_item_id=10).owner, user)
         args, kwargs = remote_request.call_args
         self.assertEqual(args, ("POST",))
         self.assertEqual(kwargs["data"]["data"]["title"], "Blue book")
@@ -93,7 +94,7 @@ class BlogApiAdapterTests(TestCase):
             "image": SimpleUploadedFile("book.png", output.getvalue(), content_type="image/png"),
         }
         request = APIRequestFactory().post("/api/items/", report, format="multipart")
-        force_authenticate(request, user=get_user_model()(username="member"))
+        force_authenticate(request, user=get_user_model().objects.create_user(username="member"))
         with TemporaryDirectory() as directory, override_settings(MEDIA_ROOT=directory):
             response = BlogLostFoundItemViewSet.as_view({"post": "create"})(request)
             self.assertEqual(response.status_code, 201)
@@ -111,7 +112,7 @@ class BlogApiAdapterTests(TestCase):
             "image": SimpleUploadedFile("book.png", b"not an image", content_type="image/png"),
         }
         request = APIRequestFactory().post("/api/items/", report, format="multipart")
-        force_authenticate(request, user=get_user_model()(username="member"))
+        force_authenticate(request, user=get_user_model().objects.create_user(username="member"))
         response = BlogLostFoundItemViewSet.as_view({"post": "create"})(request)
         self.assertEqual(response.status_code, 400)
         remote_request.assert_not_called()
@@ -134,3 +135,65 @@ class BlogApiAdapterTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["id"], 309)
         self.assertEqual(remote_request.call_args.kwargs["item_id"], "lostfounditem-sharpener")
+
+    @patch("items.blog_views.request_blog_api")
+    def test_my_reports_only_returns_owned_items(self, remote_request):
+        user = get_user_model().objects.create_user(username="owner")
+        ReportOwnership.objects.create(remote_item_id=7, owner=user)
+        remote_request.return_value = {"data": [
+            {"id": 7, "title": "My bag"}, {"id": 8, "title": "Another bag"},
+        ]}
+        request = APIRequestFactory().get("/api/items/my-reports/")
+        force_authenticate(request, user=user)
+        response = BlogLostFoundItemViewSet.as_view({"get": "my_reports"})(request)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["id"] for item in response.data], [7])
+        self.assertTrue(response.data[0]["can_manage"])
+
+    @patch("items.blog_views.request_blog_api")
+    def test_other_member_cannot_update_owned_report(self, remote_request):
+        owner = get_user_model().objects.create_user(username="owner")
+        other = get_user_model().objects.create_user(username="other")
+        ReportOwnership.objects.create(remote_item_id=7, owner=owner)
+        request = APIRequestFactory().patch("/api/items/7/", {"is_resolved": True}, format="json")
+        force_authenticate(request, user=other)
+        response = BlogLostFoundItemViewSet.as_view({"patch": "partial_update"})(request, pk="7")
+        self.assertEqual(response.status_code, 403)
+        remote_request.assert_not_called()
+
+    @patch("items.blog_views.request_blog_api")
+    def test_owner_can_edit_report(self, remote_request):
+        owner = get_user_model().objects.create_user(username="editor")
+        ReportOwnership.objects.create(remote_item_id=7, owner=owner)
+        remote_request.side_effect = [
+            {"data": [{"id": 7, "slug": "blue-book", "title": "Blue book"}]},
+            {"data": {"id": 7, "slug": "blue-book", "title": "Updated book"}},
+        ]
+        request = APIRequestFactory().patch("/api/items/7/", {"title": "Updated book"}, format="json")
+        force_authenticate(request, user=owner)
+        response = BlogLostFoundItemViewSet.as_view({"patch": "partial_update"})(request, pk="7")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["title"], "Updated book")
+        self.assertEqual(remote_request.call_args.args, ("PATCH",))
+        self.assertEqual(remote_request.call_args.kwargs["data"]["data"]["title"], "Updated book")
+
+    @patch("items.blog_views.request_blog_api")
+    def test_only_owner_can_delete_report(self, remote_request):
+        owner = get_user_model().objects.create_user(username="deleting_owner")
+        other = get_user_model().objects.create_user(username="deleting_other")
+        ReportOwnership.objects.create(remote_item_id=7, owner=owner)
+        view = BlogLostFoundItemViewSet.as_view({"delete": "destroy"})
+        denied = APIRequestFactory().delete("/api/items/7/")
+        force_authenticate(denied, user=other)
+        self.assertEqual(view(denied, pk="7").status_code, 403)
+        remote_request.assert_not_called()
+
+        remote_request.side_effect = [
+            {"data": [{"id": 7, "slug": "blue-book"}]},
+            {},
+        ]
+        allowed = APIRequestFactory().delete("/api/items/7/")
+        force_authenticate(allowed, user=owner)
+        self.assertEqual(view(allowed, pk="7").status_code, 204)
+        self.assertFalse(ReportOwnership.objects.filter(remote_item_id=7).exists())
+        self.assertEqual(remote_request.call_args.args, ("DELETE",))

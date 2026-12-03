@@ -1,7 +1,7 @@
 from django.db import models
 from uuid import uuid4
 from pathlib import Path
-
+from django.conf import settings
 
 def report_photo_path(instance, filename):
     return f"report-photos/{uuid4().hex}{Path(filename).suffix.lower()}"
@@ -10,6 +10,12 @@ def report_photo_path(instance, filename):
 class ReportPhoto(models.Model):
     remote_item_id = models.PositiveBigIntegerField(unique=True)
     image = models.ImageField(upload_to=report_photo_path)
+
+
+class ReportOwnership(models.Model):
+    remote_item_id = models.PositiveBigIntegerField(unique=True, db_index=True)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="portal_reports")
+    created_at = models.DateTimeField(auto_now_add=True)
 
 class LostFoundItem(models.Model):
     class Category(models.TextChoices):
@@ -40,3 +46,14 @@ class LostFoundItem(models.Model):
 
     def __str__(self):
         return self.title
+
+class EmailVerification(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="email_verification",
+    )
+    verified_at = models.DateTimeField(null=True, blank=True)
+    token_hash = models.CharField(max_length=64, blank=True)
+    token_expires_at = models.DateTimeField(null=True, blank=True)
+    last_sent_at = models.DateTimeField(null=True, blank=True)

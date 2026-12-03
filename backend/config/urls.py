@@ -33,6 +33,8 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/auth/csrf/", auth_views.csrf_token),
     path("api/auth/signup/", auth_views.signup),
+    path("api/auth/verify-email/", auth_views.verify_email),
+    path("api/auth/resend-verification/", auth_views.resend_verification),
     path("api/auth/login/", auth_views.sign_in),
     path("api/auth/logout/", auth_views.sign_out),
     path("api/auth/me/", auth_views.me),

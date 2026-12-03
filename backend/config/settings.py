@@ -10,10 +10,14 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
+
+from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env.local")
 
 
 # Quick-start development settings - unsuitable for production
@@ -126,11 +130,31 @@ MEDIA_ROOT = BASE_DIR / 'media'
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
+smtp_host = os.environ.get("SMTP_HOST", "").strip()
+EMAIL_DELIVERY_MODE = "smtp" if smtp_host else "console"
+DEFAULT_FROM_EMAIL = os.environ.get("SMTP_FROM_EMAIL", "Lost & Found <noreply@localhost>")
+FRONTEND_BASE_URL = os.environ.get("FRONTEND_BASE_URL", "http://localhost:3000").rstrip("/")
+if smtp_host:
+    smtp_user = os.environ.get("SMTP_USERNAME", "").strip()
+    smtp_password = "".join(os.environ.get("SMTP_PASSWORD", "").split())
+    if not smtp_user or not smtp_password or not os.environ.get("SMTP_FROM_EMAIL", "").strip():
+        raise RuntimeError("SMTP_HOST requires SMTP_USERNAME, SMTP_PASSWORD, and SMTP_FROM_EMAIL in backend/.env.local")
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {
+                "host": smtp_host,
+                "port": int(os.environ.get("SMTP_PORT", "587")),
+                "username": smtp_user,
+                "password": smtp_password,
+                "use_tls": os.environ.get("SMTP_USE_TLS", "true").lower() == "true",
+                "use_ssl": os.environ.get("SMTP_USE_SSL", "false").lower() == "true",
+                "timeout": 15,
+            },
+        },
+    }
+else:
+    MAILERS = {"default": {"BACKEND": "django.core.mail.backends.console.EmailBackend"}}
 
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:3000",

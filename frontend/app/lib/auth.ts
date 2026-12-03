@@ -3,6 +3,8 @@ const AUTH_BASE =
 
 export type PortalUser = {
   username: string;
+  email: string;
+  date_joined: string;
   is_staff: boolean;
 };
 
@@ -44,8 +46,18 @@ export function signIn(username: string, password: string): Promise<PortalUser> 
   return postAuth("login", { username, password });
 }
 
-export function signUp(username: string, email: string, password: string): Promise<PortalUser> {
+export type VerificationNotice = { detail: string; delivery: "smtp" | "console" };
+
+export function signUp(username: string, email: string, password: string): Promise<VerificationNotice> {
   return postAuth("signup", { username, email, password });
+}
+
+export function verifyEmail(uid: string, token: string): Promise<{ detail: string }> {
+  return postAuth("verify-email", { uid, token });
+}
+
+export function resendVerification(username: string): Promise<VerificationNotice> {
+  return postAuth("resend-verification", { username });
 }
 
 export function signOut(): Promise<{ detail: string }> {
