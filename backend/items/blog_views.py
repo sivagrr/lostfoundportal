@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from .blog_api import BlogApiError, request_blog_api, unwrap_item, unwrap_list
 from .serializers import LostFoundItemSerializer
-from .models import ReportOwnership, ReportPhoto
+from .models import ReportOwnership, ReportPhoto, ReportFlag
 
 
 def api_error(error):
@@ -28,7 +28,7 @@ class BlogLostFoundItemViewSet(viewsets.ViewSet):
         if request.user.is_authenticated:
             owned_ids = set(ReportOwnership.objects.filter(remote_item_id__in=ids, owner=request.user).values_list("remote_item_id", flat=True))
         for item in items:
-            item["image_url"] = urls.get(item.get("id"))
+            item["image_url"] = urls.get(item.get("id")) or item.get("image_url")
             item["can_manage"] = bool(request.user.is_authenticated and (request.user.is_staff or item.get("id") in owned_ids))
         return items
 
@@ -171,22 +171,36 @@ class BlogLostFoundItemViewSet(viewsets.ViewSet):
                 photo.image.delete(save=False)
                 photo.delete()
             ReportOwnership.objects.filter(remote_item_id=pk).delete()
+            ReportFlag.objects.filter(remote_item_id=pk).delete()
             return Response(status=status.HTTP_204_NO_CONTENT)
         except BlogApiError as error:
             return api_error(error)
 
+    @action(detail=True, methods=["post"], permission_classes=[IsAuthenticated])
+    def flag(self, request, pk=None):
+        reason = request.data.get("reason")
+        details = request.data.get("details", "")
+        if reason not in ReportFlag.Reason.values or not isinstance(details, str) or len(details) > 500:
+            return Response({"detail": "Choose a valid reason and keep details under 500 characters."}, status=400)
+        try:
+            report = unwrap_item(request_blog_api(item_id=self._slug_for_id(pk)))
+        except BlogApiError as error:
+            return api_error(error)
+        if report.get("id") is None:
+            return Response({"detail": "Report not found."}, status=404)
+        if ReportFlag.objects.filter(remote_item_id=report["id"], reporter=request.user).exists():
+            return Response({"detail": "You have already flagged this report."}, status=409)
+        ReportFlag.objects.create(remote_item_id=report["id"], reporter=request.user, reason=reason, details=details.strip())
+        return Response({"detail": "Flag sent to the moderators."}, status=201)
+
     @action(detail=True, methods=["get"])
     def matches(self, request, pk=None):
         try:
-            found = unwrap_item(request_blog_api(item_id=self._slug_for_id(pk)))
-            if found["category"] != "found":
-                return Response(
-                    {"detail": "Matching is available for found items only."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            lost_items = [
+            source = unwrap_item(request_blog_api(item_id=self._slug_for_id(pk)))
+            opposite_category = "found" if source["category"] == "lost" else "lost"
+            candidates = [
                 item for item in self._list_all()
-                if item["category"] == "lost" and not item["is_resolved"]
+                if item["category"] == opposite_category and not item["is_resolved"]
             ]
         except BlogApiError as error:
             return api_error(error)
@@ -194,12 +208,12 @@ class BlogLostFoundItemViewSet(viewsets.ViewSet):
         words = lambda title: {
             word for word in re.findall(r"[a-z0-9]+", title.lower()) if len(word) >= 3
         }
-        found_words = words(found["title"])
-        found_location = found["location"].strip().casefold()
+        source_words = words(source["title"])
+        source_location = source["location"].strip().casefold()
         matches = [
-            item for item in lost_items
-            if found_words & words(item["title"])
-            or (found_location and found_location == item["location"].strip().casefold())
-            or (found["item_type"] != "others" and found["item_type"] == item["item_type"])
+            item for item in candidates
+            if source_words & words(item["title"])
+            or (source_location and source_location == item["location"].strip().casefold())
+            or (source["item_type"] != "others" and source["item_type"] == item["item_type"])
         ]
         return Response(self._with_photos(request, matches))

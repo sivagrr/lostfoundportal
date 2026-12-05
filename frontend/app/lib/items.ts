@@ -1,5 +1,12 @@
 export const API_BASE = "http://localhost:8000/api/items/";
 
+export function reportApiError(response: Response, fallback: string): Error {
+  if (response.status === 402) {
+    return new Error("Reports are unavailable because Blog API Service requires payment or a plan change. Check that service account; then refresh this page.");
+  }
+  return new Error(fallback);
+}
+
 export type ItemType =
   | "bags"
   | "books"

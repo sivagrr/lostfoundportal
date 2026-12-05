@@ -1,0 +1,5 @@
+{% extends "admin/index.html" %}
+{% block content %}
+<p style="margin-bottom:20px"><a class="button" href="{% url 'moderate-reports' %}">Moderate lost and found reports</a></p>
+{{ block.super }}
+{% endblock %}

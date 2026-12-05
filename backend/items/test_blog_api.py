@@ -11,7 +11,7 @@ from rest_framework.test import force_authenticate
 
 from .blog_api import unwrap_item, unwrap_list
 from .blog_views import BlogLostFoundItemViewSet
-from .models import ReportOwnership, ReportPhoto
+from .models import ReportOwnership, ReportPhoto, ReportFlag
 
 
 class BlogApiAdapterTests(TestCase):
@@ -42,6 +42,28 @@ class BlogApiAdapterTests(TestCase):
         self.assertEqual(item["slug"], "lostfounditem-keys")
         self.assertEqual(item["title"], "Keys")
         self.assertEqual(item["created_at"], "2026-12-01T10:00:00Z")
+
+    def test_dashboard_record_with_reversed_fields_and_uploaded_image(self):
+        item = unwrap_item({
+            "id": 330,
+            "data": {
+                "title": "Book", "category": "books", "item_type": "I found an item",
+                "image": {"url": "https://example.com/book.webp"},
+            },
+        })
+        self.assertEqual(item["category"], "found")
+        self.assertEqual(item["item_type"], "books")
+        self.assertEqual(item["image_url"], "https://example.com/book.webp")
+
+    @patch("items.blog_views.request_blog_api")
+    def test_dashboard_photo_and_fields_reach_list_response(self, remote_request):
+        remote_request.return_value = {"data": [{"id": 330, "data": {
+            "title": "Book", "category": "books", "item_type": "I found an item",
+            "image": {"url": "https://example.com/book.webp"},
+        }}]}
+        response = BlogLostFoundItemViewSet.as_view({"get": "list"})(APIRequestFactory().get("/api/items/?category=found&item_type=books"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data[0]["image_url"], "https://example.com/book.webp")
 
     @patch("items.blog_views.request_blog_api")
     def test_list_keeps_portal_filters(self, remote_request):
@@ -125,6 +147,29 @@ class BlogApiAdapterTests(TestCase):
         remote_request.assert_not_called()
 
     @patch("items.blog_views.request_blog_api")
+    def test_signed_in_user_can_flag_report_once(self, remote_request):
+        remote_request.side_effect = [
+            {"data": [{"id": 7, "slug": "blue-book"}]},
+            {"data": {"id": 7, "slug": "blue-book", "title": "Blue book"}},
+            {"data": [{"id": 7, "slug": "blue-book"}]},
+            {"data": {"id": 7, "slug": "blue-book", "title": "Blue book"}},
+        ]
+        user = get_user_model().objects.create_user(username="flagger")
+        view = BlogLostFoundItemViewSet.as_view({"post": "flag"})
+        for expected_status in (201, 409):
+            request = APIRequestFactory().post("/api/items/7/flag/", {"reason": "spam", "details": "Unrelated"}, format="json")
+            force_authenticate(request, user=user)
+            self.assertEqual(view(request, pk="7").status_code, expected_status)
+        self.assertEqual(ReportFlag.objects.filter(remote_item_id=7).count(), 1)
+
+    @patch("items.blog_views.request_blog_api")
+    def test_anonymous_user_cannot_flag_report(self, remote_request):
+        request = APIRequestFactory().post("/api/items/7/flag/", {"reason": "spam"}, format="json")
+        response = BlogLostFoundItemViewSet.as_view({"post": "flag"})(request, pk="7")
+        self.assertIn(response.status_code, (401, 403))
+        remote_request.assert_not_called()
+
+    @patch("items.blog_views.request_blog_api")
     def test_detail_uses_slug_from_list(self, remote_request):
         remote_request.side_effect = [
             {"data": [{"id": 309, "slug": "lostfounditem-sharpener", "data": {"title": "Sharpener"}}]},
@@ -197,3 +242,23 @@ class BlogApiAdapterTests(TestCase):
         self.assertEqual(view(allowed, pk="7").status_code, 204)
         self.assertFalse(ReportOwnership.objects.filter(remote_item_id=7).exists())
         self.assertEqual(remote_request.call_args.args, ("DELETE",))
+
+    @patch("items.blog_views.request_blog_api")
+    def test_matches_work_for_lost_and_found_reports(self, remote_request):
+        reports = [
+            {"id": 1, "slug": "lost-key", "title": "Golden key", "category": "lost", "item_type": "keys", "location": "Hall", "is_resolved": False},
+            {"id": 2, "slug": "found-key", "title": "Gold key", "category": "found", "item_type": "keys", "location": "Hall", "is_resolved": False},
+            {"id": 3, "slug": "resolved-key", "title": "Key", "category": "found", "item_type": "keys", "location": "Hall", "is_resolved": True},
+        ]
+        view = BlogLostFoundItemViewSet.as_view({"get": "matches"})
+        for report_id, expected_id in ((1, 2), (2, 1)):
+            with self.subTest(report_id=report_id):
+                remote_request.side_effect = [
+                    {"data": reports},
+                    {"data": reports[report_id - 1]},
+                    {"data": reports},
+                ]
+                response = view(APIRequestFactory().get(f"/api/items/{report_id}/matches/"), pk=str(report_id))
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual([item["id"] for item in response.data], [expected_id])
+                self.assertIn("image_url", response.data[0])

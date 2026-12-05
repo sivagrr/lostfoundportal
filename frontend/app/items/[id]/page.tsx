@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import MatchResults from "../../components/MatchResults";
 import { useParams, useRouter } from "next/navigation";
 import { API_BASE, formatDate, type Item } from "../../lib/items";
 import { authenticatedWrite } from "../../lib/auth";
@@ -27,6 +28,11 @@ function ItemDetailsContent() {
   const [matchesError, setMatchesError] = useState("");
   const [resolving, setResolving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [flagOpen, setFlagOpen] = useState(false);
+  const [flagReason, setFlagReason] = useState("inappropriate");
+  const [flagDetails, setFlagDetails] = useState("");
+  const [flagMessage, setFlagMessage] = useState("");
+  const [flagSubmitting, setFlagSubmitting] = useState(false);
   const loading = loadedId !== id;
 
   useEffect(() => {
@@ -97,6 +103,24 @@ function ItemDetailsContent() {
     }
   }
 
+  async function submitFlag(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFlagSubmitting(true);
+    setFlagMessage("");
+    try {
+      const response = await authenticatedWrite(`${API_BASE}${id}/flag/`, "POST", { reason: flagReason, details: flagDetails });
+      const data: { detail?: string } = await response.json();
+      if (response.status === 401 || response.status === 403) throw new Error("Log in to flag this report.");
+      if (!response.ok) throw new Error(data.detail || "Could not send your flag.");
+      setFlagMessage("Thanks. A moderator will review this report.");
+      setFlagOpen(false);
+    } catch (reason) {
+      setFlagMessage(reason instanceof Error ? reason.message : "Could not send your flag.");
+    } finally {
+      setFlagSubmitting(false);
+    }
+  }
+
   return (
     <>
       <header className="border-b border-emerald-950/10 bg-white">
@@ -120,10 +144,19 @@ function ItemDetailsContent() {
               <p className="mt-3 text-sm text-slate-500">Reported {formatDate(item.created_at)}</p>
               <div className="mt-8 grid gap-6 border-t border-slate-100 pt-7 sm:grid-cols-2"><div><h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">Location</h2><p className="mt-2 text-lg font-semibold">{item.location}</p></div><div><h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">Contact</h2><a href={`mailto:${item.contact_email}`} className="mt-2 inline-block break-all font-semibold text-emerald-800 hover:underline">{item.contact_email}</a></div></div>
               <div className="mt-8 border-t border-slate-100 pt-7"><h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">Description</h2><p className="mt-3 whitespace-pre-wrap leading-7 text-slate-700">{item.description}</p></div>
-              <div className="mt-8 flex flex-wrap gap-3 border-t border-slate-100 pt-7"><a href={`mailto:${item.contact_email}`} className="rounded-xl bg-emerald-800 px-5 py-3 font-bold text-white hover:bg-emerald-900">Email reporter</a>{item.category === "found" && <button type="button" onClick={showMatches} disabled={matchesLoading} className="rounded-xl border border-violet-300 px-5 py-3 font-bold text-violet-800 hover:bg-violet-50 disabled:opacity-60">{matchesLoading ? "Finding matches..." : "See possible matches"}</button>}{item.can_manage && <Link href={`/items/${id}/edit`} className="rounded-xl border border-emerald-300 px-5 py-3 font-semibold text-emerald-800 hover:bg-emerald-50">Edit report</Link>}{item.can_manage && <button type="button" onClick={deleteItem} disabled={deleting} className="rounded-xl border border-red-200 px-5 py-3 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60">{deleting ? "Deleting..." : "Delete report"}</button>}{item.can_manage && !item.is_resolved && <button type="button" onClick={resolveItem} disabled={resolving} className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">{resolving ? "Updating..." : "Mark resolved"}</button>}</div>
+              <div className="mt-8 flex flex-wrap gap-3 border-t border-slate-100 pt-7"><a href={`mailto:${item.contact_email}`} className="rounded-xl bg-emerald-800 px-5 py-3 font-bold text-white hover:bg-emerald-900">Email reporter</a><button type="button" onClick={showMatches} disabled={matchesLoading} className="rounded-xl bg-violet-700 px-5 py-3 font-bold text-white hover:bg-violet-800 disabled:opacity-60">{matchesLoading ? "Finding matches..." : "Find matches"}</button>{item.can_manage && <Link href={`/items/${id}/edit`} className="rounded-xl border border-emerald-300 px-5 py-3 font-semibold text-emerald-800 hover:bg-emerald-50">Edit report</Link>}{item.can_manage && <button type="button" onClick={deleteItem} disabled={deleting} className="rounded-xl border border-red-200 px-5 py-3 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60">{deleting ? "Deleting..." : "Delete report"}</button>}{item.can_manage && !item.is_resolved && <button type="button" onClick={resolveItem} disabled={resolving} className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">{resolving ? "Updating..." : "Mark resolved"}</button>}</div>
+              <div className="mt-8 border-t border-slate-100 pt-6">
+                <button type="button" onClick={() => setFlagOpen((open) => !open)} aria-expanded={flagOpen} className="text-sm font-semibold text-slate-600 underline underline-offset-4 hover:text-red-700">Flag inappropriate or misleading report</button>
+                {flagOpen && <form onSubmit={submitFlag} className="mt-4 max-w-lg space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                  <label className="block text-sm font-semibold">Reason<select value={flagReason} onChange={(event) => setFlagReason(event.target.value)} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-3"><option value="inappropriate">Inappropriate content</option><option value="spam">Spam</option><option value="misleading">Misleading report</option><option value="other">Other</option></select></label>
+                  <label className="block text-sm font-semibold">Details (optional)<textarea value={flagDetails} onChange={(event) => setFlagDetails(event.target.value)} maxLength={500} rows={3} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-3" placeholder="Tell the moderator what is wrong" /></label>
+                  <button type="submit" disabled={flagSubmitting} className="rounded-xl bg-slate-900 px-5 py-3 font-bold text-white hover:bg-slate-700 disabled:opacity-60">{flagSubmitting ? "Sending..." : "Send flag for review"}</button>
+                </form>}
+                {flagMessage && <p role="status" className="mt-3 text-sm font-semibold text-slate-700">{flagMessage}</p>}
+              </div>
               {error && <p role="alert" className="mt-5 rounded-xl bg-red-50 p-4 text-red-800">{error}</p>}
             </article>
-            {item.category === "found" && (matchesError || matches) && <section className="mt-7 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"><h2 className="text-xl font-bold">Possible lost items</h2><p className="mt-1 text-sm text-slate-600">Suggestions share a title word, location, or hashtag. They are not confirmed matches.</p>{matchesError && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-red-800">{matchesError}</p>}{matches && (matches.length === 0 ? <p className="mt-5 rounded-xl bg-slate-50 p-5 text-slate-600">No possible matches yet.</p> : <ul className="mt-5 space-y-3">{matches.map((match) => <li key={match.id}><Link href={`/items/${match.id}`} className="block rounded-xl border border-slate-200 p-4 hover:border-emerald-300 hover:bg-emerald-50"><span className="block font-bold">{match.title}</span><span className="mt-1 block text-sm text-slate-600">{match.location} · #{match.item_type}</span></Link></li>)}</ul>)}</section>}
+            {(matchesError || matches) && <section className="mt-7 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">{matchesError && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{matchesError}</p>}{matches && <MatchResults source={item} matches={matches} />}</section>}
           </>
         ) : null}
       </main>

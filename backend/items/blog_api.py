@@ -62,13 +62,29 @@ def unwrap_item(payload):
     fields = payload.get("fields")
     if isinstance(fields, dict):
         payload = {**payload, **fields}
+    raw_category = str(payload.get("category") or "").strip().casefold()
+    raw_type = str(payload.get("item_type") or "").strip().casefold()
+    item_types = {"bags", "books", "tools", "pencil", "pen", "clothes", "keys", "watches", "others"}
+
+    def report_category(value):
+        if value in {"lost", "i lost an item", "i lost something"}:
+            return "lost"
+        if value in {"found", "i found an item", "i found something"}:
+            return "found"
+        return ""
+
+    category = report_category(raw_category) or report_category(raw_type)
+    item_type = raw_type if raw_type in item_types else raw_category if raw_category in item_types else "others"
+    image = payload.get("image")
+    image_url = image.get("url") if isinstance(image, dict) else image if isinstance(image, str) else None
     return {
         "id": payload.get("id"),
         "slug": payload.get("slug", ""),
         "title": payload.get("title", ""),
         "description": payload.get("description", ""),
-        "category": payload.get("category", ""),
-        "item_type": payload.get("item_type", "others"),
+        "category": category,
+        "item_type": item_type,
+        "image_url": image_url,
         "location": payload.get("location", ""),
         "contact_email": payload.get("contact_email", ""),
         "is_resolved": payload.get("is_resolved", False),

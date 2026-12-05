@@ -17,6 +17,23 @@ class ReportOwnership(models.Model):
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="portal_reports")
     created_at = models.DateTimeField(auto_now_add=True)
 
+
+class ReportFlag(models.Model):
+    class Reason(models.TextChoices):
+        INAPPROPRIATE = "inappropriate", "Inappropriate content"
+        SPAM = "spam", "Spam"
+        MISLEADING = "misleading", "Misleading report"
+        OTHER = "other", "Other"
+
+    remote_item_id = models.PositiveBigIntegerField(db_index=True)
+    reporter = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="report_flags")
+    reason = models.CharField(max_length=20, choices=Reason.choices)
+    details = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["remote_item_id", "reporter"], name="one_flag_per_user_per_report")]
+
 class LostFoundItem(models.Model):
     class Category(models.TextChoices):
         LOST = "lost", "Lost"

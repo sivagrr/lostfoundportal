@@ -1,0 +1,32 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p><a href="{% url 'admin:items_reportflag_changelist' %}">View flag records</a></p>
+<p>Flagged reports appear first. Review each report and its photo before editing or deleting it.</p>
+{% for report in reports %}
+<div style="border:1px solid #ddd; border-radius:8px; padding:18px; margin:18px 0; background:var(--body-bg)">
+  <h2>{{ report.title }} <small>({{ report.category }}, #{{ report.item_type }})</small></h2>
+  <p><strong>{{ report.flag_count }} flag{{ report.flag_count|pluralize }}</strong> · {{ report.location }} · <a href="{{ frontend_base_url }}/items/{{ report.id }}" target="_blank" rel="noopener noreferrer">Open public report</a></p>
+  {% if report.image_url %}<p><img src="{{ report.image_url }}" alt="Report image" style="max-width:300px; max-height:200px; object-fit:contain"></p>{% endif %}
+  {% for flag in flags %}{% if flag.remote_item_id == report.id %}
+    <p style="border-left:3px solid #b54848; padding-left:10px"><strong>{{ flag.get_reason_display }}</strong> by {{ flag.reporter.username }}: {{ flag.details|default:"No details" }}</p>
+  {% endif %}{% endfor %}
+  <details><summary>Edit report</summary>
+    <form method="post" style="display:grid; gap:8px; max-width:600px; margin-top:12px">
+      {% csrf_token %}<input type="hidden" name="action" value="edit"><input type="hidden" name="report_id" value="{{ report.id }}">
+      <label>Title <input name="title" value="{{ report.title }}" required maxlength="200" style="width:100%"></label>
+      <label>Description <textarea name="description" required style="width:100%">{{ report.description }}</textarea></label>
+      <label>Report type <select name="category"><option value="lost" {% if report.category == 'lost' %}selected{% endif %}>Lost</option><option value="found" {% if report.category == 'found' %}selected{% endif %}>Found</option></select></label>
+      <label>Item tag <select name="item_type"><option value="bags" {% if report.item_type == 'bags' %}selected{% endif %}>Bags</option><option value="books" {% if report.item_type == 'books' %}selected{% endif %}>Books</option><option value="tools" {% if report.item_type == 'tools' %}selected{% endif %}>Tools</option><option value="pencil" {% if report.item_type == 'pencil' %}selected{% endif %}>Pencil</option><option value="pen" {% if report.item_type == 'pen' %}selected{% endif %}>Pen</option><option value="clothes" {% if report.item_type == 'clothes' %}selected{% endif %}>Clothes</option><option value="keys" {% if report.item_type == 'keys' %}selected{% endif %}>Keys</option><option value="watches" {% if report.item_type == 'watches' %}selected{% endif %}>Watches</option><option value="others" {% if report.item_type == 'others' %}selected{% endif %}>Others</option></select></label>
+      <label>Location <input name="location" value="{{ report.location }}" required maxlength="200" style="width:100%"></label>
+      <label>Contact email <input type="email" name="contact_email" value="{{ report.contact_email }}" required style="width:100%"></label>
+      <label><input type="checkbox" name="is_resolved" {% if report.is_resolved %}checked{% endif %}> Resolved</label>
+      <button type="submit" class="button default">Save changes</button>
+    </form>
+  </details>
+  <div style="display:flex; gap:10px; margin-top:15px">
+    {% if report.flag_count %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="dismiss"><input type="hidden" name="report_id" value="{{ report.id }}"><button type="submit" class="button">Dismiss flags</button></form>{% endif %}
+    <form method="post" onsubmit="return confirm('Permanently delete this report?')">{% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="report_id" value="{{ report.id }}"><button type="submit" class="deletelink">Delete report</button></form>
+  </div>
+</div>
+{% empty %}<p>No reports found.</p>{% endfor %}
+{% endblock %}

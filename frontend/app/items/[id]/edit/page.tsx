@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -8,6 +8,10 @@ import { authenticatedWrite } from "../../../lib/auth";
 import { API_BASE, ITEM_TAGS, type Item, type ItemType } from "../../../lib/items";
 
 export default function EditReportPage() {
+  return <Suspense fallback={<main className="min-h-screen bg-slate-50 p-8 text-slate-600">Loading report...</main>}><EditReportContent /></Suspense>;
+}
+
+function EditReportContent() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [item, setItem] = useState<Item | null>(null);

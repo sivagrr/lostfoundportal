@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import MatchResults from "./components/MatchResults";
 import { useRouter } from "next/navigation";
-import { API_BASE, ITEM_TAGS, formatDate, type Item, type ItemType } from "./lib/items";
+import { API_BASE, ITEM_TAGS, formatDate, reportApiError, type Item, type ItemType } from "./lib/items";
 import { authenticatedWrite, currentUser, type PortalUser } from "./lib/auth";
 
 type ReportFilter = "all" | "lost" | "found";
@@ -67,7 +68,7 @@ export default function Home() {
     setItemsError("");
     fetch(`${API_BASE}?${params}`, { signal: controller.signal, credentials: "include" })
       .then((response) => {
-        if (!response.ok) throw new Error("Could not load reports. Check that the backend is running.");
+        if (!response.ok) throw reportApiError(response, "Could not load reports. Check that the backend is running.");
         return response.json();
       })
       .then((data: Item[]) => setItems(data))
@@ -86,7 +87,7 @@ export default function Home() {
     setRecentError("");
     fetch(`${API_BASE}?category=lost`, { signal: controller.signal, credentials: "include" })
       .then((response) => {
-        if (!response.ok) throw new Error("Could not load recent lost items.");
+        if (!response.ok) throw reportApiError(response, "Could not load recent lost items.");
         return response.json();
       })
       .then((data: Item[]) => setRecentLost(data.slice(0, 4)))
@@ -127,7 +128,7 @@ export default function Home() {
     try {
       const response = await authenticatedWrite(API_BASE, "POST", data);
       if (response.status === 403) throw new Error("Please log in to submit a report.");
-      if (!response.ok) throw new Error("Could not save the report. Check the fields and try again.");
+      if (!response.ok) throw reportApiError(response, "Could not save the report. Check the fields and try again.");
       const savedItem: Item = await response.json();
       form.reset();
       setPhotoPreview(null);
@@ -214,7 +215,7 @@ export default function Home() {
             </div>
             <div className="hidden rounded-3xl border border-white/15 bg-white/10 p-7 shadow-2xl shadow-black/10 md:block">
               <p className="text-sm font-semibold uppercase tracking-[0.18em] text-emerald-200">How it works</p>
-              <ol className="mt-6 space-y-6">
+              <ol className="how-steps mt-6 space-y-6">
                 <li className="flex gap-4"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-300 font-bold text-emerald-950">1</span><div><strong className="block">Make a report</strong><span className="text-sm text-emerald-50/75">Share what you lost or found.</span></div></li>
                 <li className="flex gap-4"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-300 font-bold text-emerald-950">2</span><div><strong className="block">Explore the list</strong><span className="text-sm text-emerald-50/75">Search by name, location, or hashtag.</span></div></li>
                 <li className="flex gap-4"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-300 font-bold text-emerald-950">3</span><div><strong className="block">Connect directly</strong><span className="text-sm text-emerald-50/75">Review suggestions and contact the reporter.</span></div></li>
@@ -286,9 +287,9 @@ export default function Home() {
                     <h3 className="mt-4 text-xl font-bold tracking-tight"><Link href={`/items/${item.id}`} className="hover:text-emerald-800 hover:underline">{item.title}</Link></h3>
                     <p className="mt-2 text-sm text-slate-500">{item.location} <span aria-hidden="true">·</span> {formatDate(item.created_at)}</p>
                     <p className="mt-4 line-clamp-3 flex-1 whitespace-pre-wrap text-sm leading-6 text-slate-700">{item.description}</p>
-                    <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4 text-sm"><Link href={`/items/${item.id}`} className="font-bold text-emerald-800 hover:underline">View details →</Link>{item.category === "found" && <button type="button" onClick={() => showMatches(item.id)} disabled={matchingId === item.id} className="font-bold text-violet-700 hover:underline disabled:opacity-60">{matchingId === item.id ? "Finding matches..." : "Possible matches"}</button>}{item.can_manage && !item.is_resolved && <button type="button" onClick={() => resolveItem(item.id)} disabled={resolvingId === item.id} className="ml-auto font-semibold text-slate-600 hover:text-emerald-800 hover:underline disabled:opacity-60">{resolvingId === item.id ? "Updating..." : "Mark resolved"}</button>}</div>
+                    <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4 text-sm"><Link href={`/items/${item.id}`} className="font-bold text-emerald-800 hover:underline">View details →</Link><button type="button" onClick={() => void showMatches(item.id)} disabled={matchingId === item.id} className="rounded-xl bg-violet-700 px-4 py-2.5 font-bold text-white hover:bg-violet-800 disabled:opacity-60">{matchingId === item.id ? "Finding matches..." : "Find matches"}</button>{item.can_manage && !item.is_resolved && <button type="button" onClick={() => resolveItem(item.id)} disabled={resolvingId === item.id} className="ml-auto font-semibold text-slate-600 hover:text-emerald-800 hover:underline disabled:opacity-60">{resolvingId === item.id ? "Updating..." : "Mark resolved"}</button>}</div>
                     {matchErrors[item.id] && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{matchErrors[item.id]}</p>}
-                    {matches[item.id] && <div className="mt-4 rounded-xl bg-violet-50 p-4"><h4 className="font-bold text-violet-950">Possible lost items</h4>{matches[item.id].length === 0 ? <p className="mt-2 text-sm text-violet-800">No possible matches yet.</p> : <ul className="mt-2 space-y-2">{matches[item.id].map((match) => <li key={match.id} className="text-sm"><Link href={`/items/${match.id}`} className="font-semibold text-violet-800 hover:underline">{match.title}</Link><span className="text-slate-600"> · {match.location}</span></li>)}</ul>}<p className="mt-3 text-xs text-violet-700">Suggestions are not confirmed matches.</p></div>}
+                    {matches[item.id] && <MatchResults source={item} matches={matches[item.id]} />}
                   </article>
                 ))}
               </div>
