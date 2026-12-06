@@ -1,10 +1,10 @@
 # Mini Lost & Found Portal
 
-A Django REST API and Next.js frontend for reporting, browsing, searching, and resolving lost or found items. The portal uses the Blog API Service custom model; older SQLite reports remain accessible through a separate local API.
+A Django REST API and Next.js frontend for reporting, browsing, searching, and resolving lost or found items. Reports, uploads, accounts, flags, and blog posts are stored by Django.
 
 ## Tech stack
 
-- Django, Django REST Framework, Blog API Service, SQLite for older local reports
+- Django, Django REST Framework, SQLite
 - Next.js, React, TypeScript
 
 ## Run the backend
@@ -34,18 +34,13 @@ App: http://localhost:3000/
 
 Keep both servers running.
 
-## Use Blog API Service
+## Local data
 
-The `LostFoundItem` custom model in the `lost-found-item` project needs these fields: `title`, `description`, `category`, `item_type`, `location`, `contact_email`, and `is_resolved`. The custom model API is at `https://api.blogapiservice.com/api/v1/custom/lost-found-item/lostfounditem/`.
+`/api/items/` now uses Django and the local SQLite database. Signed-in, verified users can report items and upload one photo. Owners can edit, resolve, or delete their reports. Staff can review flags and manage reports in Django admin. `/api/local-items/` remains as a compatibility alias.
 
-In Blog API Service, set this model's **Create** and **Update** access to Public if visitors should be able to report and resolve items without signing in. Keep the project API key private. In the backend terminal, set it for that session before starting Django:
+Existing local reports remain available. Reports stored only in Blog API Service cannot be recovered while that service returns a payment error. Its old proxy code and historical records remain in the repository, but live requests no longer depend on it.
 
-```powershell
-$env:BLOG_API_KEY = "paste-your-project-api-key-here"
-python manage.py runserver
-```
-
-With `BLOG_API_KEY` set, Django forwards `/api/items/` requests to Blog API Service and keeps the key out of the frontend. You can instead save the key in `backend/.blog-api-key` (this file is ignored by Git). Without either source, `/api/items/` returns an error instead of silently writing to SQLite. The existing SQLite reports are available at `/api/local-items/`; they are not automatically transferred to Blog API Service. The custom model list API is paginated; the portal reads up to 5,000 reports.
+Staff can create and publish blog posts at `/blog/manage` in the frontend or in Django admin. The frontend editor supports drafts, publishing, unpublishing, images, and deletion. Published posts appear at `/blog`; their data is served by `/api/blog/posts/` and `/api/blog/posts/{slug}/`.
 
 ## API
 
@@ -56,14 +51,14 @@ With `BLOG_API_KEY` set, Django forwards `/api/items/` requests to Blog API Serv
 | GET | `/api/items/{id}/` | View a report |
 | PATCH | `/api/items/{id}/` | Update or resolve a report |
 | DELETE | `/api/items/{id}/` | Delete a report |
-| GET | `/api/items/{id}/matches/` | Suggest Lost items for a Found item |
+| GET | `/api/items/{id}/matches/` | Suggest opposite-type matches for a Lost or Found item |
 
 Use `?category=lost` or `?category=found` to filter. Use `?search=word` to search title and location.
 Use `?item_type=bags` (or `books`, `tools`, `pencil`, `pen`, `clothes`, `keys`, `watches`, `others`) to filter by item hashtag. Choose one hashtag when creating a report. Earlier reports assigned `other` are moved to `others` by the migration.
 
 ## Matching
 
-For a Found report, the app suggests open Lost reports when they share a title word of at least three characters, have the same location, or share the same item hashtag (except `others`). These are possible matches, not confirmed matches.
+The app suggests open reports of the opposite type when they share a title word of at least three characters, have the same location, or share the same item hashtag (except `others`). These are possible matches, not confirmed matches.
 
 ## Database
 

@@ -17,22 +17,15 @@ function plainText(html: string): string {
 
 async function Article({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const key = process.env.BLOG_API_KEY;
-  if (!key) throw new Error("BLOG_API_KEY is missing");
-
   const response = await fetch(
-    `https://api.blogapiservice.com/api/v1/posts/${encodeURIComponent(slug)}/`,
-    {
-      headers: { "X-Api-Key": key, Accept: "application/json" },
-      cache: "no-store",
-    }
+    `${process.env.DJANGO_API_URL ?? "http://localhost:8000/api/blog/posts/"}${encodeURIComponent(slug)}/`,
+    { cache: "no-store" }
   );
 
   if (response.status === 404) notFound();
   if (!response.ok) throw new Error("Could not load this article.");
 
-  const post: BlogPost & { status: string } = await response.json();
-  if (post.status !== "published") notFound();
+  const post: BlogPost = await response.json();
 
   return (
     <article className="mt-10 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-10">
@@ -47,7 +40,6 @@ async function Article({ params }: { params: Promise<{ slug: string }> }) {
       </h1>
 
       {post.image && (
-        // The service provides a public image URL, so the browser loads it directly.
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={post.image}

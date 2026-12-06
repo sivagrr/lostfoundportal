@@ -7,7 +7,7 @@
   <h2>{{ report.title }} <small>({{ report.category }}, #{{ report.item_type }})</small></h2>
   <p><strong>{{ report.flag_count }} flag{{ report.flag_count|pluralize }}</strong> · {{ report.location }} · <a href="{{ frontend_base_url }}/items/{{ report.id }}" target="_blank" rel="noopener noreferrer">Open public report</a></p>
   {% if report.image_url %}<p><img src="{{ report.image_url }}" alt="Report image" style="max-width:300px; max-height:200px; object-fit:contain"></p>{% endif %}
-  {% for flag in flags %}{% if flag.remote_item_id == report.id %}
+  {% for flag in flags %}{% if flag.item_id == report.id %}
     <p style="border-left:3px solid #b54848; padding-left:10px"><strong>{{ flag.get_reason_display }}</strong> by {{ flag.reporter.username }}: {{ flag.details|default:"No details" }}</p>
   {% endif %}{% endfor %}
   <details><summary>Edit report</summary>

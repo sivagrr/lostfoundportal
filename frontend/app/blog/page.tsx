@@ -26,7 +26,7 @@ async function PostList() {
   } catch {
     return (
       <p role="alert" className="rounded-2xl bg-red-50 p-6 text-red-800">
-        Blog posts could not be loaded. Check the API key and try again.
+        Blog posts could not be loaded. Check that Django is running and try again.
       </p>
     );
   }

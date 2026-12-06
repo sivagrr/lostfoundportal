@@ -111,7 +111,7 @@ class BlogLostFoundItemViewSet(viewsets.ViewSet):
         serializer = LostFoundItemSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            item = unwrap_item(request_blog_api("POST", data={"data": serializer.validated_data}))
+            item = unwrap_item(request_blog_api("POST", data={"data": {key: value for key, value in serializer.validated_data.items() if key != "image"}}))
             if item.get("id") is None:
                 return Response({"detail": "Report was saved, but its ID was not returned."}, status=status.HTTP_502_BAD_GATEWAY)
             ReportOwnership.objects.create(remote_item_id=item["id"], owner=request.user)
@@ -144,7 +144,7 @@ class BlogLostFoundItemViewSet(viewsets.ViewSet):
         serializer = LostFoundItemSerializer(data=fields, partial=partial)
         serializer.is_valid(raise_exception=True)
         try:
-            item = unwrap_item(request_blog_api("PATCH", item_id=self._slug_for_id(pk), data={"data": serializer.validated_data}))
+            item = unwrap_item(request_blog_api("PATCH", item_id=self._slug_for_id(pk), data={"data": {key: value for key, value in serializer.validated_data.items() if key != "image"}}))
             record = ReportPhoto.objects.filter(remote_item_id=pk).first()
             if photo:
                 if record is None:

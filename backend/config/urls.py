@@ -21,16 +21,20 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from items.views import LostFoundItemViewSet
-from items.blog_views import BlogLostFoundItemViewSet
 from items import auth_views
+from items import blog_local
 from items.moderation import moderate_reports
 
 
 router = DefaultRouter()
-router.register("items", BlogLostFoundItemViewSet, basename="items")
+router.register("items", LostFoundItemViewSet, basename="items")
 router.register("local-items", LostFoundItemViewSet, basename="local-items")
 
 urlpatterns = [
+    path("api/blog/manage/", blog_local.staff_posts),
+    path("api/blog/manage/<int:pk>/", blog_local.staff_post),
+    path("api/blog/posts/", blog_local.published_posts),
+    path("api/blog/posts/<slug:slug>/", blog_local.published_post),
     path("admin/reports/", moderate_reports, name="moderate-reports"),
     path("admin/", admin.site.urls),
     path("api/auth/csrf/", auth_views.csrf_token),
