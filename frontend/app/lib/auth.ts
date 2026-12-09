@@ -1,5 +1,4 @@
-const AUTH_BASE =
-  process.env.NEXT_PUBLIC_DJANGO_AUTH_URL ?? "http://localhost:8000/api/auth/";
+const AUTH_BASE = "/api/auth/";
 
 export type PortalUser = {
   username: string;

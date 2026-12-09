@@ -63,3 +63,13 @@ The app suggests open reports of the opposite type when they share a title word 
 ## Database
 
 Run `python manage.py migrate` to create the local SQLite database. Migration files are included in the repository.
+
+## Cloudflare preparation
+
+The Next.js site is configured for Cloudflare Workers with vinext. `frontend/cloudflare.config.ts` names the Worker. Build it with `npm run build:vinext`. The browser calls `/api/` on the same site; the Worker forwards those requests to Django so sessions work without third-party cookies.
+
+Deployment is waiting for a public Django host. Before publishing the Worker, set `DJANGO_BACKEND_URL` to that host's HTTPS origin as a Worker runtime variable. Set `DJANGO_CSRF_TRUSTED_ORIGINS` and `FRONTEND_BASE_URL` on Django to the Cloudflare site origin. Production Django requires PostgreSQL through `DATABASE_URL`, a new `DJANGO_SECRET_KEY`, and persistent image storage through `R2_BUCKET_NAME`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_PUBLIC_DOMAIN`.
+
+For a temporary Render preview, connect this repository as a Blueprint using `render.yaml`. It creates a free Django web service and a free PostgreSQL database. In Render's environment settings, set `DJANGO_CSRF_TRUSTED_ORIGINS` and `FRONTEND_BASE_URL` to the final Cloudflare site origin. The free database expires after 30 days. Uploaded photos on the free web service disappear when it sleeps, restarts, or redeploys; do not use this preview for real reports. Replace `DJANGO_EPHEMERAL_MEDIA=true` with R2 settings before accepting real uploads.
+
+The local SQLite database and uploaded files are not automatically transferred to a future host. Configure SMTP for public email verification; without it, links print only to server logs.

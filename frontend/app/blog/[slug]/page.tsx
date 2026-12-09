@@ -18,7 +18,7 @@ function plainText(html: string): string {
 async function Article({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const response = await fetch(
-    `${process.env.DJANGO_API_URL ?? "http://localhost:8000/api/blog/posts/"}${encodeURIComponent(slug)}/`,
+    `${process.env.DJANGO_BACKEND_URL ?? "http://localhost:8000"}/api/blog/posts/${encodeURIComponent(slug)}/`,
     { cache: "no-store" }
   );
 

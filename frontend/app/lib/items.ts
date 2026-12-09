@@ -1,4 +1,4 @@
-export const API_BASE = "http://localhost:8000/api/items/";
+export const API_BASE = "/api/items/";
 
 export function reportApiError(response: Response, fallback: string): Error {
   return new Error(fallback);

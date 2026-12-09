@@ -1,0 +1,30 @@
+databases:
+  - name: lostfoundportal-preview-db
+    plan: free
+    databaseName: lostfoundportal
+    user: lostfoundportal
+
+services:
+  - type: web
+    name: lostfoundportal-api-preview
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: bash build.sh
+    startCommand: gunicorn config.wsgi:application
+    healthCheckPath: /api/items/
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: lostfoundportal-preview-db
+          property: connectionString
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_DEBUG
+        value: "false"
+      - key: DJANGO_EPHEMERAL_MEDIA
+        value: "true"
+      - key: PYTHON_VERSION
+        value: "3.14.10"
+      - key: WEB_CONCURRENCY
+        value: "1"

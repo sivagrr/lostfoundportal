@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { authenticatedWrite, currentUser, type PortalUser } from "../../lib/auth";
 
-const MANAGE_URL = "http://localhost:8000/api/blog/manage/";
+const MANAGE_URL = "/api/blog/manage/";
 type Entry = { id: number; title: string; slug: string; is_published: boolean; image: string | null };
 
 export default function ManageBlogPage() {

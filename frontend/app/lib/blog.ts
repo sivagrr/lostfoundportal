@@ -1,6 +1,6 @@
 import "server-only";
 
-const POSTS_URL = process.env.DJANGO_API_URL ?? "http://localhost:8000/api/blog/posts/";
+const POSTS_URL = `${process.env.DJANGO_BACKEND_URL ?? "http://localhost:8000"}/api/blog/posts/`;
 
 export type BlogPost = {
   id: number;
