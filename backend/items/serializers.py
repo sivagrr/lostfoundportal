@@ -7,7 +7,11 @@ class LostFoundItemSerializer(serializers.ModelSerializer):
 
     def get_image_url(self, obj):
         request = self.context.get("request")
-        return request.build_absolute_uri(obj.image.url) if request and obj.image else None
+        if not request:
+            return None
+        if obj.imported_image_content_type:
+            return request.build_absolute_uri(f"/api/items/{obj.pk}/photo/")
+        return request.build_absolute_uri(obj.image.url) if obj.image else None
 
     def get_can_manage(self, obj):
         request = self.context.get("request")

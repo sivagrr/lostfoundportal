@@ -64,6 +64,8 @@ class LostFoundItem(models.Model):
     contact_email = models.EmailField()
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="local_reports")
     image = models.ImageField(upload_to=report_photo_path, null=True, blank=True)
+    imported_image = models.BinaryField(null=True, blank=True, editable=False)
+    imported_image_content_type = models.CharField(max_length=20, blank=True, editable=False)
     is_resolved = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 

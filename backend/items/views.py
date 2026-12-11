@@ -3,6 +3,7 @@
 import re
 
 from django.core.exceptions import ValidationError
+from django.http import HttpResponse
 from PIL import Image, UnidentifiedImageError
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -34,7 +35,7 @@ def validate_photo(photo):
 
 class LostFoundItemViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticatedOrReadOnly]
-    queryset = LostFoundItem.objects.all().order_by("-created_at")
+    queryset = LostFoundItem.objects.all().defer("imported_image").order_by("-created_at")
     serializer_class = LostFoundItemSerializer
     filter_backends = [SearchFilter]
     search_fields = ["title", "location"]
@@ -102,6 +103,16 @@ class LostFoundItemViewSet(viewsets.ModelViewSet):
         response = super().destroy(request, *args, **kwargs)
         if image:
             item.image.storage.delete(image)
+        return response
+
+    @action(detail=True, methods=["get"], permission_classes=[])
+    def photo(self, request, pk=None):
+        item = self.get_object()
+        if not item.imported_image:
+            return Response({"detail": "Photo not found."}, status=404)
+        response = HttpResponse(bytes(item.imported_image), content_type=item.imported_image_content_type or "application/octet-stream")
+        response["Cache-Control"] = "public, max-age=3600"
+        response["X-Content-Type-Options"] = "nosniff"
         return response
 
     @action(detail=False, methods=["get"], url_path="my-reports", permission_classes=[IsAuthenticated])

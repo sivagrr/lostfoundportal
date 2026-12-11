@@ -80,3 +80,16 @@ class LocalReportFlowTests(TestCase):
         found = LostFoundItem.objects.create(title="Silver key", description="Found", category="found", item_type="keys", location="Office", contact_email="b@example.com")
         self.assertEqual([item["id"] for item in self.client.get(f"/api/items/{lost.id}/matches/").data], [found.id])
         self.assertEqual([item["id"] for item in self.client.get(f"/api/items/{found.id}/matches/").data], [lost.id])
+
+    def test_imported_photo_is_listed_and_served(self):
+        item = LostFoundItem.objects.create(
+            title="Blue notebook", description="Blue cover", category="lost", item_type="books",
+            location="Library", contact_email="owner@example.com",
+            imported_image=b"image-bytes", imported_image_content_type="image/png",
+        )
+        detail = self.client.get(f"/api/items/{item.id}/")
+        self.assertTrue(detail.data["image_url"].endswith(f"/api/items/{item.id}/photo/"))
+        photo = self.client.get(f"/api/items/{item.id}/photo/")
+        self.assertEqual(photo.status_code, 200)
+        self.assertEqual(photo["Content-Type"], "image/png")
+        self.assertEqual(photo.content, b"image-bytes")
